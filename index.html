@@ -194,6 +194,13 @@
             opacity: 0.85;
         }
 
+        /* 슬라이드쇼 중에는 뒤에 가려진 장식 애니메이션을 멈춰서 눈에 성능을 몰아줌 */
+        body.is-fullscreen .xmas-decor .ico,
+        body.is-fullscreen .header-tree .star,
+        body.is-fullscreen .lights .bulb {
+            animation-play-state: paused;
+        }
+
         @media (max-width: 1100px) {
             .xmas-decor { opacity: 0.45; }
         }
@@ -333,6 +340,7 @@
         .slideshow.fullscreen .slide {
             width: 100%;
             height: 100%;
+            will-change: opacity; /* 사진 전환을 GPU에서 처리 → 눈 애니메이션이 덜 끊김 */
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1014,6 +1022,15 @@ function startSlideshowForTab(tabId) {
     return;
   }
 
+  // 사진을 미리 디코딩해 두어 전환 순간에 화면이 멈칫하지 않게 함
+  slides.forEach(s => {
+    const img = s.querySelector('img');
+    if (img) {
+      img.decoding = 'async';
+      if (img.decode) img.decode().catch(() => {});
+    }
+  });
+
   let currentIndex = 0;
   // ensure only one active
   slides.forEach((s, i) => s.classList.toggle('active', i === 0));
@@ -1302,24 +1319,43 @@ function initFullscreenHandlers() {
   }
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isFs = canvas.parentNode !== document.body;
+    // 전체화면(큰 화면)에서는 해상도 배율을 1.5로 낮춰 그릴 픽셀 수를 줄임
+    dpr = Math.min(window.devicePixelRatio || 1, isFs ? 1.5 : 2);
+    const prevW = w, prevH = h;
     w = window.innerWidth; h = window.innerHeight;
-    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const count = Math.round(Math.min(70, Math.max(28, w / 22)));
-    flakes = Array.from({ length: count }, () => makeFlake(true));
+    if (flakes.length && prevW && prevH) {
+      // 눈을 새로 만들지 않고 위치만 비율대로 옮김 → 전환할 때 눈이 '툭' 튀지 않음
+      const sx = w / prevW, sy = h / prevH;
+      for (const f of flakes) { f.x *= sx; f.y *= sy; }
+      while (flakes.length < count) flakes.push(makeFlake(true));
+      flakes.length = count;
+    } else {
+      flakes = Array.from({ length: count }, () => makeFlake(true));
+    }
   }
 
-  let t = 0;
-  function frame() {
-    t += 0.01;
+  // resize 이벤트가 연달아 와도 한 프레임에 한 번만 처리
+  let resizePending = false;
+  function requestResize() { resizePending = true; }
+
+  let t = 0, last = 0;
+  function frame(now) {
+    if (resizePending) { resizePending = false; resize(); }
+    // 시간 기반 이동: 프레임이 밀려도 눈 속도가 일정하게 유지됨 (60fps = 1)
+    const dt = last ? Math.min((now - last) / 16.667, 3) : 1;
+    last = now;
+    t += 0.01 * dt;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const sprites = canvas.parentNode === document.body ? pageSprites : fsSprites;
     for (const f of flakes) {
-      f.y += f.vy;
-      f.x += Math.sin(t * f.sway + f.phase) * 0.4;
-      f.rot += f.spin;
+      f.y += f.vy * dt;
+      f.x += Math.sin(t * f.sway + f.phase) * 0.4 * dt;
+      f.rot += f.spin * dt;
       if (f.y - f.size > h) Object.assign(f, makeFlake(false));
       if (f.x > w + 20) f.x = -20; else if (f.x < -20) f.x = w + 20;
       const half = f.size / 2;
@@ -1334,10 +1370,12 @@ function initFullscreenHandlers() {
 
   // 슬라이드쇼가 전체화면이 되면 눈 캔버스를 그 안으로 옮기고, 닫히면 다시 body로 돌려놓음
   function syncSnowHost() {
-    const host = document.querySelector('.slideshow.fullscreen') || document.body;
+    const fsEl = document.querySelector('.slideshow.fullscreen');
+    const host = fsEl || document.body;
+    document.body.classList.toggle('is-fullscreen', !!fsEl);
     if (canvas.parentNode !== host) {
       host.appendChild(canvas);
-      resize();
+      requestResize();
     }
   }
   const observer = new MutationObserver(syncSnowHost);
@@ -1346,7 +1384,9 @@ function initFullscreenHandlers() {
   );
   document.addEventListener('fullscreenchange', syncSnowHost);
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', requestResize);
+  // 탭이 다시 보일 때 오래 멈춰 있던 시간만큼 눈이 한꺼번에 움직이지 않게 함
+  document.addEventListener('visibilitychange', () => { last = 0; });
   resize();
   requestAnimationFrame(frame);
 })();
