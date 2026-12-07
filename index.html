@@ -137,6 +137,49 @@
             height: 30px;
         }
 
+        /* 전구 줄 */
+        .lights {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .lights svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .lights .bulb {
+            position: absolute;
+            width: 9px;
+            height: 13px;
+            margin-left: -4.5px;
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            animation: bulb 2.2s ease-in-out infinite;
+        }
+
+        .lights .bulb::before {
+            content: '';
+            position: absolute;
+            top: -4px;
+            left: 2px;
+            width: 5px;
+            height: 4px;
+            background: #b9b4a8;
+            border-radius: 1px;
+        }
+
+        @keyframes bulb {
+            0%, 100% { opacity: 1; box-shadow: 0 0 10px 2px var(--glow); }
+            50% { opacity: 0.45; box-shadow: 0 0 2px 0 var(--glow); }
+        }
+
         #snow {
             position: fixed;
             inset: 0;
@@ -156,7 +199,7 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .xmas-decor .ico, .header-tree .star { animation: none; }
+            .xmas-decor .ico, .header-tree .star, .lights .bulb { animation: none; }
             #snow { display: none; }
         }
 
@@ -617,6 +660,7 @@
         </defs>
     </svg>
     <div class="xmas-decor" id="xmas-decor" aria-hidden="true"></div>
+    <div class="lights" id="lights" aria-hidden="true"></div>
     <div class="container">
         <header>
             <svg class="header-tree line-ico" viewBox="0 0 40 40" aria-hidden="true">
@@ -1150,6 +1194,35 @@ function initFullscreenHandlers() {
       layer.appendChild(el);
     }
   });
+})();
+
+// ===== 전구 줄 =====
+(function initLights() {
+  const box = document.getElementById('lights');
+  if (!box) return;
+  const colors = [['#c8323a', 'rgba(200,50,58,0.55)'], ['#d9b04f', 'rgba(217,176,79,0.6)'], ['#2f3b52', 'rgba(47,59,82,0.4)'], ['#e9e4d8', 'rgba(255,250,235,0.8)']];
+  function draw() {
+    const w = box.clientWidth;
+    const swag = w < 700 ? 140 : 200;           // 한 번 늘어지는 폭(px)
+    const n = Math.max(2, Math.round(w / swag));
+    const seg = w / n, top = 6, sag = 22;
+    let d = `M0 ${top}`;
+    for (let i = 0; i < n; i++) d += ` Q${seg * i + seg / 2} ${top + sag * 2} ${seg * (i + 1)} ${top}`;
+    let html = `<svg viewBox="0 0 ${w} 60" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="#9c968a" stroke-width="1.2"/></svg>`;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      [0.2, 0.4, 0.6, 0.8].forEach(t => {
+        const x = seg * i + seg * t;
+        const y = top + sag * 2 * 2 * t * (1 - t); // 2차 베지어 곡선 위의 높이
+        const [c, glow] = colors[k % colors.length];
+        html += `<span class="bulb" style="left:${x}px;top:${y + 3}px;background:${c};--glow:${glow};animation-delay:${(-(k * 0.37) % 2.2).toFixed(2)}s"></span>`;
+        k++;
+      });
+    }
+    box.innerHTML = html;
+  }
+  window.addEventListener('resize', draw);
+  draw();
 })();
 
 // ===== 함박눈 =====
