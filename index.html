@@ -191,7 +191,7 @@
 
         /* 슬라이드쇼 전체화면에서는 사진이 잘 보이도록 눈을 살짝 옅게 */
         .slideshow.fullscreen #snow {
-            opacity: 0.85;
+            opacity: 1;
         }
 
         /* 슬라이드쇼 중에는 뒤에 가려진 장식 애니메이션을 멈춰서 눈에 성능을 몰아줌 */
@@ -1251,70 +1251,81 @@ function initFullscreenHandlers() {
   let w = 0, h = 0, dpr = 1, flakes = [];
 
   // ----- 눈 결정 모양 스프라이트 (미리 그려두고 회전/크기만 바꿔 찍음) -----
-  const SPRITE = 64; // px
-  function drawCrystal(c, type, color, glow) {
-    const g = c.getContext('2d');
-    const m = SPRITE / 2, R = SPRITE * 0.42;
-    g.translate(m, m);
-    g.strokeStyle = color;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.lineWidth = SPRITE * 0.045;
-    if (glow) { g.shadowColor = glow; g.shadowBlur = SPRITE * 0.08; }
+  const SPRITE = 128; // px (눈이 커져도 흐려지지 않게 넉넉하게)
+  // 결정 모양 경로만 그림 (색은 아래에서 입힘)
+  function crystalPath(g, type, R) {
+    g.beginPath();
     for (let i = 0; i < 6; i++) {
-      g.save();
-      g.rotate(i * Math.PI / 3);
-      g.beginPath();
-      g.moveTo(0, 0); g.lineTo(0, -R);
+      const a = i * Math.PI / 3;
+      const cs = Math.cos(a), sn = Math.sin(a);
+      // 회전된 좌표로 선 긋기
+      const mv = (x, y) => g.moveTo(x * cs - y * sn, x * sn + y * cs);
+      const ln = (x, y) => g.lineTo(x * cs - y * sn, x * sn + y * cs);
+      mv(0, 0); ln(0, -R);
       if (type === 0) {            // 가지 두 쌍
         [[0.45, 0.22], [0.72, 0.16]].forEach(([p, l]) => {
-          g.moveTo(0, -R * p); g.lineTo(-R * l, -R * p - R * l);
-          g.moveTo(0, -R * p); g.lineTo(R * l, -R * p - R * l);
+          mv(0, -R * p); ln(-R * l, -R * p - R * l);
+          mv(0, -R * p); ln(R * l, -R * p - R * l);
         });
       } else if (type === 1) {     // 끝이 갈라진 별
-        g.moveTo(0, -R * 0.78); g.lineTo(-R * 0.2, -R * 0.98);
-        g.moveTo(0, -R * 0.78); g.lineTo(R * 0.2, -R * 0.98);
+        mv(0, -R * 0.78); ln(-R * 0.2, -R * 0.98);
+        mv(0, -R * 0.78); ln(R * 0.2, -R * 0.98);
       } else {                     // 육각판 + 짧은 가지
-        g.moveTo(0, -R * 0.62); g.lineTo(-R * 0.14, -R * 0.78);
-        g.moveTo(0, -R * 0.62); g.lineTo(R * 0.14, -R * 0.78);
+        mv(0, -R * 0.62); ln(-R * 0.14, -R * 0.78);
+        mv(0, -R * 0.62); ln(R * 0.14, -R * 0.78);
       }
-      g.stroke();
-      g.restore();
     }
     if (type === 2) {
-      g.beginPath();
       for (let i = 0; i <= 6; i++) {
         const ang = i * Math.PI / 3 - Math.PI / 2, rr = R * 0.36;
         i ? g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr) : g.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
       }
-      g.stroke();
     }
+  }
+  // outline: 바깥 테두리 색 / fill: 안쪽 선 색 → 밝은 배경에서도 또렷하게 보임
+  function drawCrystal(c, type, fill, outline, glow) {
+    const g = c.getContext('2d');
+    const m = SPRITE / 2, R = SPRITE * 0.40;
+    g.translate(m, m);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    crystalPath(g, type, R);
+    if (glow) { g.shadowColor = glow; g.shadowBlur = SPRITE * 0.06; }
+    g.strokeStyle = outline;
+    g.lineWidth = SPRITE * 0.085; // 테두리 두께 (안쪽 선 0.05와의 차이가 테두리)
+    g.stroke();
+    g.shadowColor = 'transparent';
+    g.strokeStyle = fill;
+    g.lineWidth = SPRITE * 0.05;
+    g.stroke();
     return c;
   }
-  function makeSprites(color, glow) {
+  function makeSprites(fill, outline, glow) {
     return [0, 1, 2].map(type => {
       const c = document.createElement('canvas');
       c.width = c.height = SPRITE;
-      return drawCrystal(c, type, color, glow);
+      return drawCrystal(c, type, fill, outline, glow);
     });
   }
-  const pageSprites = makeSprites('rgb(170,182,198)', null);                     // 밝은 바탕용: 은빛 블루그레이
-  const fsSprites = makeSprites('rgb(255,255,255)', 'rgba(120,130,145,0.55)');   // 사진 위: 흰 눈 + 옅은 그림자
+  // 페이지 위: 흰 결정 + 진한 블루그레이 테두리
+  const pageSprites = makeSprites('rgb(255,255,255)', 'rgb(110,128,156)', 'rgba(60,75,100,0.35)');
+  // 사진 위: 흰 결정 + 어두운 테두리 + 그림자 (밝은 사진에서도 잘 보이게)
+  const fsSprites = makeSprites('rgb(255,255,255)', 'rgba(70,82,100,0.85)', 'rgba(0,0,0,0.45)');
 
   function makeFlake(randomY) {
     const big = Math.random() < 0.3; // 30%는 큼직한 함박눈
-    const size = big ? 24 + Math.random() * 16 : 11 + Math.random() * 9; // 지름(px) — 기존보다 약 1.4배
+    const size = big ? 32 + Math.random() * 18 : 15 + Math.random() * 10; // 지름(px)
     return {
       x: Math.random() * w,
-      y: randomY ? Math.random() * h : -20,
+      y: randomY ? Math.random() * h : -40,
       size,
       type: Math.floor(Math.random() * 3),
       rot: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 0.012,
-      vy: 0.35 + size * 0.021 + Math.random() * 0.3, // 커진 만큼 빨라지지 않게 보정
+      vy: 0.35 + size * 0.016 + Math.random() * 0.3, // 커진 만큼 빨라지지 않게 보정
       sway: 0.4 + Math.random() * 0.8,
       phase: Math.random() * Math.PI * 2,
-      alpha: big ? 0.7 + Math.random() * 0.3 : 0.5 + Math.random() * 0.4
+      alpha: big ? 0.9 + Math.random() * 0.1 : 0.8 + Math.random() * 0.2
     };
   }
 
@@ -1357,7 +1368,7 @@ function initFullscreenHandlers() {
       f.x += Math.sin(t * f.sway + f.phase) * 0.4 * dt;
       f.rot += f.spin * dt;
       if (f.y - f.size > h) Object.assign(f, makeFlake(false));
-      if (f.x > w + 20) f.x = -20; else if (f.x < -20) f.x = w + 20;
+      if (f.x > w + 40) f.x = -40; else if (f.x < -40) f.x = w + 40;
       const half = f.size / 2;
       ctx.globalAlpha = f.alpha;
       ctx.setTransform(dpr, 0, 0, dpr, f.x * dpr, f.y * dpr);
