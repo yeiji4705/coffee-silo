@@ -180,21 +180,7 @@
             50% { opacity: 0.45; box-shadow: 0 0 2px 0 var(--glow); }
         }
 
-        #snow {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 50;
-        }
-
-        /* 슬라이드쇼 전체화면에서는 사진이 잘 보이도록 눈을 살짝 옅게 */
-        .slideshow.fullscreen #snow {
-            opacity: 1;
-        }
-
-        /* 슬라이드쇼 중에는 뒤에 가려진 장식 애니메이션을 멈춰서 눈에 성능을 몰아줌 */
+        /* 슬라이드쇼 중에는 뒤에 가려진 장식 애니메이션을 멈춤 */
         body.is-fullscreen .xmas-decor .ico,
         body.is-fullscreen .header-tree .star,
         body.is-fullscreen .lights .bulb {
@@ -207,7 +193,6 @@
 
         @media (prefers-reduced-motion: reduce) {
             .xmas-decor .ico, .header-tree .star, .lights .bulb { animation: none; }
-            #snow { display: none; }
         }
 
         .container {
@@ -818,14 +803,11 @@
                     <div class="slide">
                         <img src="images/tab5/5.jpg" alt="토스뱅크타워">
                     </div>
-                    <div class="slide">
-                        <img src="images/tab5/6.jpg" alt="토스뱅크타워">
-                    </div>
                     <button class="close-fullscreen">×</button>
                 </div>
                 <button class="slideshow-start-btn" data-target="slideshow-tab5">▶ 슬라이드쇼 시작</button>
                 <div class="slide-info">
-                    <div class="slide-counter"><span class="current">1</span> / <span class="total">6</span></div>
+                    <div class="slide-counter"><span class="current">1</span> / <span class="total">5</span></div>
                     <h2 class="location-name">토스뱅크타워</h2>
                 </div>
             </div>
@@ -953,8 +935,6 @@
             <svg class="line-ico" style="color:var(--xmas-gold)"><use href="#i-holly"/></svg>
         </div>
     </div>
-
-    <canvas id="snow" aria-hidden="true"></canvas>
 
     <script>
 /*
@@ -1242,164 +1222,14 @@ function initFullscreenHandlers() {
   draw();
 })();
 
-// ===== 함박눈 =====
-(function initSnow() {
-  const canvas = document.getElementById('snow');
-  if (!canvas) return;
-  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const ctx = canvas.getContext('2d');
-  let w = 0, h = 0, dpr = 1, flakes = [];
-
-  // ----- 눈 결정 모양 스프라이트 (미리 그려두고 회전/크기만 바꿔 찍음) -----
-  const SPRITE = 128; // px (눈이 커져도 흐려지지 않게 넉넉하게)
-  // 결정 모양 경로만 그림 (색은 아래에서 입힘)
-  function crystalPath(g, type, R) {
-    g.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3;
-      const cs = Math.cos(a), sn = Math.sin(a);
-      // 회전된 좌표로 선 긋기
-      const mv = (x, y) => g.moveTo(x * cs - y * sn, x * sn + y * cs);
-      const ln = (x, y) => g.lineTo(x * cs - y * sn, x * sn + y * cs);
-      mv(0, 0); ln(0, -R);
-      if (type === 0) {            // 가지 두 쌍
-        [[0.45, 0.22], [0.72, 0.16]].forEach(([p, l]) => {
-          mv(0, -R * p); ln(-R * l, -R * p - R * l);
-          mv(0, -R * p); ln(R * l, -R * p - R * l);
-        });
-      } else if (type === 1) {     // 끝이 갈라진 별
-        mv(0, -R * 0.78); ln(-R * 0.2, -R * 0.98);
-        mv(0, -R * 0.78); ln(R * 0.2, -R * 0.98);
-      } else {                     // 육각판 + 짧은 가지
-        mv(0, -R * 0.62); ln(-R * 0.14, -R * 0.78);
-        mv(0, -R * 0.62); ln(R * 0.14, -R * 0.78);
-      }
-    }
-    if (type === 2) {
-      for (let i = 0; i <= 6; i++) {
-        const ang = i * Math.PI / 3 - Math.PI / 2, rr = R * 0.36;
-        i ? g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr) : g.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
-      }
-    }
-  }
-  // outline: 바깥 테두리 색 / fill: 안쪽 선 색 → 밝은 배경에서도 또렷하게 보임
-  function drawCrystal(c, type, fill, outline, glow) {
-    const g = c.getContext('2d');
-    const m = SPRITE / 2, R = SPRITE * 0.40;
-    g.translate(m, m);
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    crystalPath(g, type, R);
-    if (glow) { g.shadowColor = glow; g.shadowBlur = SPRITE * 0.06; }
-    g.strokeStyle = outline;
-    g.lineWidth = SPRITE * 0.085; // 테두리 두께 (안쪽 선 0.05와의 차이가 테두리)
-    g.stroke();
-    g.shadowColor = 'transparent';
-    g.strokeStyle = fill;
-    g.lineWidth = SPRITE * 0.05;
-    g.stroke();
-    return c;
-  }
-  function makeSprites(fill, outline, glow) {
-    return [0, 1, 2].map(type => {
-      const c = document.createElement('canvas');
-      c.width = c.height = SPRITE;
-      return drawCrystal(c, type, fill, outline, glow);
-    });
-  }
-  // 페이지 위: 흰 결정 + 진한 블루그레이 테두리
-  const pageSprites = makeSprites('rgb(255,255,255)', 'rgb(110,128,156)', 'rgba(60,75,100,0.35)');
-  // 사진 위: 흰 결정 + 어두운 테두리 + 그림자 (밝은 사진에서도 잘 보이게)
-  const fsSprites = makeSprites('rgb(255,255,255)', 'rgba(70,82,100,0.85)', 'rgba(0,0,0,0.45)');
-
-  function makeFlake(randomY) {
-    const big = Math.random() < 0.3; // 30%는 큼직한 함박눈
-    const size = big ? 42 + Math.random() * 24 : 20 + Math.random() * 12; // 지름(px)
-    return {
-      x: Math.random() * w,
-      y: randomY ? Math.random() * h : -50,
-      size,
-      type: Math.floor(Math.random() * 3),
-      rot: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 0.012,
-      vy: 0.35 + size * 0.012 + Math.random() * 0.3, // 커진 만큼 빨라지지 않게 보정
-      sway: 0.4 + Math.random() * 0.8,
-      phase: Math.random() * Math.PI * 2,
-      alpha: big ? 0.9 + Math.random() * 0.1 : 0.8 + Math.random() * 0.2
-    };
-  }
-
-  function resize() {
-    const isFs = canvas.parentNode !== document.body;
-    // 전체화면(큰 화면)에서는 해상도 배율을 1.5로 낮춰 그릴 픽셀 수를 줄임
-    dpr = Math.min(window.devicePixelRatio || 1, isFs ? 1.5 : 2);
-    const prevW = w, prevH = h;
-    w = window.innerWidth; h = window.innerHeight;
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.round(Math.min(70, Math.max(28, w / 22)));
-    if (flakes.length && prevW && prevH) {
-      // 눈을 새로 만들지 않고 위치만 비율대로 옮김 → 전환할 때 눈이 '툭' 튀지 않음
-      const sx = w / prevW, sy = h / prevH;
-      for (const f of flakes) { f.x *= sx; f.y *= sy; }
-      while (flakes.length < count) flakes.push(makeFlake(true));
-      flakes.length = count;
-    } else {
-      flakes = Array.from({ length: count }, () => makeFlake(true));
-    }
-  }
-
-  // resize 이벤트가 연달아 와도 한 프레임에 한 번만 처리
-  let resizePending = false;
-  function requestResize() { resizePending = true; }
-
-  let t = 0, last = 0;
-  function frame(now) {
-    if (resizePending) { resizePending = false; resize(); }
-    // 시간 기반 이동: 프레임이 밀려도 눈 속도가 일정하게 유지됨 (60fps = 1)
-    const dt = last ? Math.min((now - last) / 16.667, 3) : 1;
-    last = now;
-    t += 0.01 * dt;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const sprites = canvas.parentNode === document.body ? pageSprites : fsSprites;
-    for (const f of flakes) {
-      f.y += f.vy * dt;
-      f.x += Math.sin(t * f.sway + f.phase) * 0.4 * dt;
-      f.rot += f.spin * dt;
-      if (f.y - f.size > h) Object.assign(f, makeFlake(false));
-      if (f.x > w + 50) f.x = -50; else if (f.x < -50) f.x = w + 50;
-      const half = f.size / 2;
-      ctx.globalAlpha = f.alpha;
-      ctx.setTransform(dpr, 0, 0, dpr, f.x * dpr, f.y * dpr);
-      ctx.rotate(f.rot);
-      ctx.drawImage(sprites[f.type], -half, -half, f.size, f.size);
-    }
-    ctx.globalAlpha = 1;
-    requestAnimationFrame(frame);
-  }
-
-  // 슬라이드쇼가 전체화면이 되면 눈 캔버스를 그 안으로 옮기고, 닫히면 다시 body로 돌려놓음
-  function syncSnowHost() {
-    const fsEl = document.querySelector('.slideshow.fullscreen');
-    const host = fsEl || document.body;
-    document.body.classList.toggle('is-fullscreen', !!fsEl);
-    if (canvas.parentNode !== host) {
-      host.appendChild(canvas);
-      requestResize();
-    }
-  }
-  const observer = new MutationObserver(syncSnowHost);
+// ===== 슬라이드쇼 전체화면 시 배경 장식 애니메이션 일시정지 =====
+(function syncFullscreenClass() {
+  const sync = () => document.body.classList.toggle('is-fullscreen', !!document.querySelector('.slideshow.fullscreen'));
+  const observer = new MutationObserver(sync);
   document.querySelectorAll('.slideshow').forEach(el =>
     observer.observe(el, { attributes: true, attributeFilter: ['class'] })
   );
-  document.addEventListener('fullscreenchange', syncSnowHost);
-
-  window.addEventListener('resize', requestResize);
-  // 탭이 다시 보일 때 오래 멈춰 있던 시간만큼 눈이 한꺼번에 움직이지 않게 함
-  document.addEventListener('visibilitychange', () => { last = 0; });
-  resize();
-  requestAnimationFrame(frame);
+  document.addEventListener('fullscreenchange', sync);
 })();
     </script>
 </body>
